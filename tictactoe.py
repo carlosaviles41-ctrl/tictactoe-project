@@ -1,11 +1,10 @@
+import queue
 import socket
 import sys
 import threading
-import queue
+import tkinter.messagebox
 from tkinter import *
 from tkinter import ttk
-import tkinter.messagebox
-
 
 DEFAULT_PORT = 5555
 
@@ -21,7 +20,7 @@ if mode == 'host':
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(('0.0.0.0', port))
     server.listen(1)
-    print("Waiting for Player 2 on port {}...".format(port))
+    print(f"Waiting for Player 2 on port {port}...")
     conn, addr = server.accept()
     print("Player 2 connected from", addr)
     me = 'X'
@@ -57,7 +56,7 @@ def send(msg):
 threading.Thread(target=receiver, daemon=True).start()
 
 root = Tk()
-root.title("Tic Tac Toe - You are {}".format(me))
+root.title(f"Tic Tac Toe - You are {me}")
 #add Buttons
 bu1=ttk.Button(root,text=' ')
 bu1.grid(row=0,column=0,sticky='snew',ipadx=40,ipady=40)
