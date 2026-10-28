@@ -6,11 +6,7 @@ from tkinter import *
 from tkinter import ttk
 import tkinter.messagebox
 
-# ---------------------------------------------------------------
-# Usage:
-#   Host (Player 1, X):   python tictactoe_net.py host [port]
-#   Join (Player 2, O):   python tictactoe_net.py join <host_ip> [port]
-# ---------------------------------------------------------------
+
 DEFAULT_PORT = 5555
 
 if len(sys.argv) < 2 or sys.argv[1] not in ('host', 'join'):
@@ -43,7 +39,6 @@ incoming = queue.Queue()
 
 
 def receiver():
-    """Background thread: read newline-delimited messages from the peer."""
     try:
         for line in conn.makefile('r'):
             incoming.put(line.strip())
