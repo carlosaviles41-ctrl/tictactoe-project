@@ -38,7 +38,7 @@ def show_screen():
 
 def start_screen():
     f = show_screen()
-    ttk.Label(f, text="Tic Tac Toe", font=("Helvetica", 24, "bold")).grid(
+    ttk.Label(f, text="Tic Tac Toe", font=("Montserrat", 24, "bold")).grid(
         row=0, column=0, columnspan=2, pady=(0, 20))
 
     ttk.Label(f, text="Port").grid(row=1, column=0, sticky='e', padx=5)
