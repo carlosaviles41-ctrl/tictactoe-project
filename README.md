@@ -1,4 +1,4 @@
-# Infinite Tic Tac Toe in Python
+# Tic Tac Toe with Sockets in Python
 
 A tic tac toe game that when you place the fourth item, the first one placed goes away. This game is multiplayer so it's perfect when you wanna play with buddies. 
 
@@ -44,4 +44,4 @@ Plain text, one per line: `MOVE <1-9>`, `RESTART`, and `QUIT` (sent automaticall
 
 ## Team
 
-Built for Datacomm at UPR Bayamón by Carlos and Pamela.
+Built for Datacomm at UPR Bayamón by Carlos Aviles Figueroa and Pamela Ramos Rosario.
