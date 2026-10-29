@@ -1,4 +1,4 @@
-# Tic Tac Toe with Sockets in Python
+# X O Arena
 
 A tic tac toe game that when you place the fourth item, the first one placed goes away. This game is multiplayer so it's perfect when you wanna play with buddies. 
 

@@ -1,203 +1,269 @@
+"""Tic Tac Toe over sockets, all in one window. Just run:  python main.py
+
+Screens: start (host or join) -> mode picker (host) / waiting (joiner) -> board.
+"""
+
 import queue
-import socket
-import sys
 import threading
 import tkinter.messagebox
 from tkinter import *
 from tkinter import ttk
 
-DEFAULT_PORT = 5555
-
-if len(sys.argv) < 2 or sys.argv[1] not in ('host', 'join'):
-    print("Usage:\n  python tictactoe.py host [port]\n  python tictactoe.py join <host_ip> [port]")
-    sys.exit(1)
-
-mode = sys.argv[1]
-
-if mode == 'host':
-    port = int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_PORT
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(('0.0.0.0', port))
-    server.listen(1)
-    print(f"Waiting for Player 2 on port {port}...")
-    conn, addr = server.accept()
-    print("Player 2 connected from", addr)
-    me = 'X'
-else:
-    if len(sys.argv) < 3:
-        print("Usage: python tictactoe.py join <host_ip> [port]")
-        sys.exit(1)
-    host_ip = sys.argv[2]
-    port = int(sys.argv[3]) if len(sys.argv) > 3 else DEFAULT_PORT
-    conn = socket.create_connection((host_ip, port))
-    print("Connected to", host_ip)
-    me = 'O'
-
-incoming = queue.Queue()
-
-
-def receiver():
-    try:
-        for line in conn.makefile('r'):
-            incoming.put(line.strip())
-    except OSError:
-        pass
-    incoming.put('QUIT')
-
-
-def send(msg):
-    try:
-        conn.sendall((msg + "\n").encode())
-    except OSError:
-        pass
-
-
-threading.Thread(target=receiver, daemon=True).start()
+import network
+from game import Game, MODES
 
 root = Tk()
-root.title(f"Tic Tac Toe - You are {me}")
-#add Buttons
-bu1=ttk.Button(root,text=' ')
-bu1.grid(row=0,column=0,sticky='snew',ipadx=40,ipady=40)
-bu1.config(command=lambda: ButtonClick(1))
+root.title("Tic Tac Toe")
 
-bu2=ttk.Button(root,text=' ')
-bu2.grid(row=0,column=1,sticky='snew',ipadx=40,ipady=40)
-bu2.config(command=lambda: ButtonClick(2))
+net = None           # network.Connection once connected
+me = None            # 'X' for the host, 'O' for the joiner
+game = None          # created once a mode is chosen
+buttons = [None]
+playerturn = None
+frame = None         # whatever screen is currently showing
+connect_result = queue.Queue()
 
-bu3=ttk.Button(root,text=' ')
-bu3.grid(row=0,column=2,sticky='snew',ipadx=40,ipady=40)
-bu3.config(command=lambda: ButtonClick(3))
 
-bu4=ttk.Button(root,text=' ')
-bu4.grid(row=1,column=0,sticky='snew',ipadx=40,ipady=40)
-bu4.config(command=lambda: ButtonClick(4))
+def show_screen():
+    """Replace the current screen with a fresh frame and return it."""
+    global frame
+    if frame is not None:
+        frame.destroy()
+    frame = ttk.Frame(root, padding=30)
+    frame.grid()
+    return frame
 
-bu5=ttk.Button(root,text=' ')
-bu5.grid(row=1,column=1,sticky='snew',ipadx=40,ipady=40)
-bu5.config(command=lambda: ButtonClick(5))
 
-bu6=ttk.Button(root,text=' ')
-bu6.grid(row=1,column=2,sticky='snew',ipadx=40,ipady=40)
-bu6.config(command=lambda: ButtonClick(6))
+# ---------- start screen ----------
 
-bu7=ttk.Button(root,text=' ')
-bu7.grid(row=2,column=0,sticky='snew',ipadx=40,ipady=40)
-bu7.config(command=lambda: ButtonClick(7))
+def start_screen():
+    f = show_screen()
+    ttk.Label(f, text="Tic Tac Toe", font=("Helvetica", 24, "bold")).grid(
+        row=0, column=0, columnspan=2, pady=(0, 20))
 
-bu8=ttk.Button(root,text=' ')
-bu8.grid(row=2,column=1,sticky='snew',ipadx=40,ipady=40)
-bu8.config(command=lambda: ButtonClick(8))
+    ttk.Label(f, text="Port").grid(row=1, column=0, sticky='e', padx=5)
+    port_var = StringVar(value=str(network.DEFAULT_PORT))
+    ttk.Entry(f, textvariable=port_var, width=8).grid(row=1, column=1, sticky='w')
 
-bu9=ttk.Button(root,text=' ')
-bu9.grid(row=2,column=2,sticky='snew',ipadx=40,ipady=40)
-bu9.config(command=lambda: ButtonClick(9))
+    ttk.Button(f, text="Host a game",
+               command=lambda: begin_host(port_var.get())).grid(
+        row=2, column=0, columnspan=2, sticky='ew', ipady=10, pady=(20, 10))
 
-buttons = [None, bu1, bu2, bu3, bu4, bu5, bu6, bu7, bu8, bu9]
+    ttk.Separator(f).grid(row=3, column=0, columnspan=2, sticky='ew', pady=10)
 
-playerturn=ttk.Label(root,text="   Player 1 turn!  ")
-playerturn.grid(row=3,column=0,sticky='snew',ipadx=40,ipady=40)
+    ttk.Label(f, text="Host's IP").grid(row=4, column=0, sticky='e', padx=5)
+    ip_var = StringVar()
+    ttk.Entry(f, textvariable=ip_var, width=18).grid(row=4, column=1, sticky='w')
 
-playerdetails=ttk.Label(root,text="    Player 1 is X\n\n    Player 2 is O\n\n    You are {}".format(me))
-playerdetails.grid(row=3,column=2,sticky='snew',ipadx=40,ipady=40)
+    ttk.Button(f, text="Join a game",
+               command=lambda: begin_join(ip_var.get().strip(), port_var.get())).grid(
+        row=5, column=0, columnspan=2, sticky='ew', ipady=10, pady=(10, 0))
 
-res=ttk.Button(root,text='Restart')
-res.grid(row=3,column=1,sticky='snew',ipadx=40,ipady=40)
-res.config(command=lambda: restartbutton(True))
 
-a=1
-b=0
-c=0
+def parse_port(text):
+    try:
+        port = int(text)
+        if 1 <= port <= 65535:
+            return port
+    except ValueError:
+        pass
+    tkinter.messagebox.showerror("Tic Tac Toe", "Port must be a number from 1 to 65535.")
+    return None
+
+
+# ---------- connecting (runs in a thread so the window never freezes) ----------
+
+def connect_async(fn, *args):
+    def work():
+        try:
+            connect_result.put(('ok', fn(*args)))
+        except OSError as e:
+            connect_result.put(('err', e))
+    threading.Thread(target=work, daemon=True).start()
+    root.after(100, check_connect)
+
+
+def check_connect():
+    global net
+    try:
+        status, value = connect_result.get_nowait()
+    except queue.Empty:
+        root.after(100, check_connect)
+        return
+    if status == 'err':
+        tkinter.messagebox.showerror("Tic Tac Toe", "Could not connect:\n{}".format(value))
+        start_screen()
+        return
+    net = value
+    root.protocol("WM_DELETE_WINDOW", on_close)
+    if me == 'X':
+        mode_screen()
+    else:
+        waiting_screen("Waiting for the host to pick a game mode...")
+    root.after(100, poll)
+
+
+def begin_host(port_text):
+    global me
+    port = parse_port(port_text)
+    if port is None:
+        return
+    me = 'X'
+    f = show_screen()
+    ttk.Label(f, text="Waiting for Player 2...", font=("Helvetica", 16)).grid(pady=10)
+    ttk.Label(f, text="Tell them to join with:\nIP  {}\nPort  {}".format(
+        network.get_local_ip(), port), justify=CENTER).grid(pady=10)
+    connect_async(network.host, port)
+
+
+def begin_join(ip, port_text):
+    global me
+    port = parse_port(port_text)
+    if port is None:
+        return
+    if not ip:
+        tkinter.messagebox.showerror("Tic Tac Toe", "Enter the host's IP address.")
+        return
+    me = 'O'
+    f = show_screen()
+    ttk.Label(f, text="Connecting to {}...".format(ip), font=("Helvetica", 16)).grid(pady=10)
+    connect_async(network.join, ip, port)
+
+
+def waiting_screen(text):
+    f = show_screen()
+    ttk.Label(f, text=text, font=("Helvetica", 14)).grid(pady=20)
+
+
+# ---------- mode picker (host only) ----------
+
+def mode_screen():
+    f = show_screen()
+    ttk.Label(f, text="Pick a game mode", font=("Helvetica", 18, "bold")).grid(pady=(0, 15))
+    for key, name in MODES.items():
+        ttk.Button(f, text=name, command=lambda k=key: choose_mode(k)).grid(
+            sticky='ew', ipadx=40, ipady=10, pady=4)
+
+
+def choose_mode(key):
+    """Host clicked a mode button: tell the joiner, then start."""
+    net.send("MODE {}".format(key))
+    start_game(key)
+
+
+# ---------- board ----------
+
+def start_game(key):
+    global game, playerturn, buttons
+    if game is not None:
+        return
+    game = Game(key)
+    buttons = [None]
+    f = show_screen()
+    f.config(padding=0)
+    root.title("Tic Tac Toe ({}) - You are {}".format(MODES[key], me))
+
+    for i in range(1, 10):
+        bu = ttk.Button(f, text=' ')
+        bu.grid(row=(i - 1) // 3, column=(i - 1) % 3, sticky='snew', ipadx=40, ipady=40)
+        bu.config(command=lambda n=i: button_click(n))
+        buttons.append(bu)
+
+    playerturn = ttk.Label(f, text="   Player 1 turn!  ")
+    playerturn.grid(row=3, column=0, sticky='snew', ipadx=40, ipady=40)
+
+    details = ttk.Label(
+        f, text="    Mode: {}\n\n    Player 1 is X\n\n    Player 2 is O\n\n    You are {}".format(
+            MODES[key], me))
+    details.grid(row=3, column=2, sticky='snew', ipadx=40, ipady=40)
+
+    res = ttk.Button(f, text='Restart')
+    res.grid(row=3, column=1, sticky='snew', ipadx=40, ipady=40)
+    res.config(command=lambda: restart(True))
+
+    update_turn_label()
+
 
 def update_turn_label():
-    if c == 0:
-        mark = 'X' if a == 1 else 'O'
-        who = 1 if a == 1 else 2
-        suffix = "(you)" if mark == me else ""
+    if not game.over:
+        who = 1 if game.turn == 'X' else 2
+        suffix = "(you)" if game.turn == me else ""
         playerturn['text'] = "   Player {} turn! {}  ".format(who, suffix)
 
-def restartbutton(notify=False):
-    global a,b,c
-    a=1
-    b=0
-    c=0
+
+def disable_buttons():
+    for i in range(1, 10):
+        buttons[i].state(['disabled'])
+
+
+def restart(notify=False):
+    game.reset()
     for i in range(1, 10):
         buttons[i]['text'] = ' '
         buttons[i].state(['!disabled'])
     update_turn_label()
     if notify:
-        send("RESTART")
+        net.send("RESTART")
 
-#after getting result(win or loss or draw) disable button
-def disableButton():
-    for i in range(1, 10):
-        buttons[i].state(['disabled'])
 
-WINS = [(1,2,3),(4,5,6),(7,8,9),(1,4,7),(2,5,8),(3,6,9),(1,5,9),(3,5,7)]
-
-def check_result():
-    global c
-    for mark, name in (('X', "Winner is player 1"), ('O', "Winner is player 2")):
-        for x, y, z in WINS:
-            if buttons[x]['text'] == buttons[y]['text'] == buttons[z]['text'] == mark:
-                disableButton()
-                c = 1
-                tkinter.messagebox.showinfo("Tic Tac Toe", name)
-                return
-    if b == 9:
-        disableButton()
-        c = 1
-        tkinter.messagebox.showinfo("Tic Tac Toe", "Match is Draw.")
-
-def apply_move(id, mark):
-    """Place a mark if it's legal. Returns True if the move was applied."""
-    global a,b
-    turn_mark = 'X' if a == 1 else 'O'
-    if c == 1 or mark != turn_mark or buttons[id]['text'] != ' ':
+def apply_move(square, mark):
+    if not game.apply_move(square, mark):
         return False
-    buttons[id]['text'] = mark
-    a = 0 if a == 1 else 1
-    b += 1
-    check_result()
+    buttons[square]['text'] = mark
+    if game.removed:                       # Infinite: oldest mark disappears
+        buttons[game.removed]['text'] = ' '
+    if game.over:
+        disable_buttons()
+        if game.winner is None:
+            tkinter.messagebox.showinfo("Tic Tac Toe", "Match is Draw.")
+        else:
+            player = 1 if game.winner == 'X' else 2
+            tkinter.messagebox.showinfo("Tic Tac Toe", "Winner is player {}".format(player))
     update_turn_label()
     return True
 
-def ButtonClick(id):
-    print("ID:{}".format(id))
-    #only allow clicking on your own turn; apply locally, then tell the peer
-    if apply_move(id, me):
-        send("MOVE {}".format(id))
+
+def button_click(square):
+    # only allow clicking on your own turn; apply locally, then tell the peer
+    if apply_move(square, me):
+        net.send("MOVE {}".format(square))
+
+
+# ---------- network messages ----------
 
 def poll():
     """Runs on the Tk thread: handle messages from the peer."""
     while True:
         try:
-            msg = incoming.get_nowait()
+            msg = net.incoming.get_nowait()
         except queue.Empty:
             break
         parts = msg.split()
         if not parts:
             continue
-        if parts[0] == 'MOVE' and len(parts) == 2 and parts[1].isdigit():
+        if parts[0] == 'MODE' and len(parts) == 2 and parts[1] in MODES:
+            start_game(parts[1])
+        elif game is None:
+            if parts[0] == 'QUIT':
+                tkinter.messagebox.showinfo("Tic Tac Toe", "Opponent disconnected.")
+                return
+        elif parts[0] == 'MOVE' and len(parts) == 2 and parts[1].isdigit():
             opp = 'O' if me == 'X' else 'X'
             apply_move(int(parts[1]), opp)
         elif parts[0] == 'RESTART':
-            restartbutton(False)
+            restart(False)
         elif parts[0] == 'QUIT':
-            disableButton()
+            disable_buttons()
             tkinter.messagebox.showinfo("Tic Tac Toe", "Opponent disconnected.")
             return
     root.after(100, poll)
 
+
 def on_close():
-    try:
-        conn.close()
-    except OSError:
-        pass
+    if net:
+        net.close()
     root.destroy()
 
-update_turn_label()
-root.protocol("WM_DELETE_WINDOW", on_close)
-root.after(100, poll)
+
+start_screen()
 root.mainloop()

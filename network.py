@@ -43,6 +43,7 @@ def host(port=DEFAULT_PORT):
     server.listen(1)
     print(f"Waiting for Player 2 on port {port}...")
     conn, addr = server.accept()
+    server.close()
     print("Player 2 connected from", addr)
     return Connection(conn)
 
@@ -52,3 +53,15 @@ def join(host_ip, port=DEFAULT_PORT):
     conn = socket.create_connection((host_ip, port))
     print("Connected to", host_ip)
     return Connection(conn)
+
+
+def get_local_ip():
+    """Best guess at this computer's LAN address, to show the host so they can share it."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('10.255.255.255', 1))
+        return s.getsockname()[0]
+    except OSError:
+        return '127.0.0.1'
+    finally:
+        s.close()
