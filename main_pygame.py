@@ -151,7 +151,7 @@ class TextInput:
 class App:
     def __init__(self):
         pygame.init()
-        pygame.display.set_caption("Tic Tac Toe")
+        pygame.display.set_caption("X O ARENA")
         self.screen = pygame.display.set_mode((W, H))
         self.clock = pygame.time.Clock()
         self.fonts = {
