@@ -414,7 +414,7 @@ class App:
         if self.logo:
             self.screen.blit(self.logo, self.logo.get_rect(center=(W // 2, y)))
         else:
-            t = self.fonts['title'].render("Tic Tac Toe", True, TEXT)
+            t = self.fonts['title'].render("X O ARENA", True, TEXT)
             self.screen.blit(t, t.get_rect(center=(W // 2, y)))
             # colored X and O under the title
             draw_mark(self.screen, 'X', (W // 2 - 40, y + 55), 28)
