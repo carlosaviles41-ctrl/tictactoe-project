@@ -1,46 +1,79 @@
 # X O Arena
 
-A tic tac toe game that when you place the fourth item, the first one placed goes away. This game is multiplayer so it's perfect when you wanna play with buddies. 
+A multi faceted tic tac toe game with a list of game modes: Classic, Don't Win and Infinite. It's online, so you can play with a friend anywhere. One player hosts and gets a 4-letter room code, the other types the code and joins. Nobody has to share an IP address or open any ports.
+
+## Game modes
+
+| Mode | Rule |
+| --- | --- |
+| Classic | Three in a row wins |
+| Don't Win | Three in a row loses |
+| Infinite | Each player keeps 3 marks, and placing a 4th removes your oldest |
+
+The host picks the mode, and the other player gets it automatically.
 
 ## Requirements
 
-- Python 3 (tkinter comes with the standard installer)
-- Both players on the same network, or the host's port forwarded
+- Python 3
+- Pygame: `pip install pygame`
 
 ## How to play
 
-Player 1 hosts the game (and plays X):
+1. Run the game (both players):
+
+   ```
+   python main_pygame.py
+   ```
+
+2. Player 1 clicks **HOST**. A room code like `XXSL` appears. Send it to your friend (you play X).
+3. Player 2 types the code in the **ROOM CODE** box and clicks **JOIN** (you play O).
+4. The host picks a game mode and you're playing.
+
+## How it works online
+
+Both players connect out to a small relay server (`server.py`), which pairs them by room code and passes messages between them. Because nobody connects directly, it works from different networks, behind home routers, and on school Wi-Fi.
+
+### Running the relay server (once, by one person)
+
+The server has to run on a computer that's reachable from the internet, such as a cheap cloud server or a hosting service that supports TCP.
 
 ```
-python main.py host
+python server.py        # listens on port 5555 (or the PORT environment variable)
 ```
 
-Player 2 joins with the host's IP address (and plays O):
+Then put its address in `network.py`:
 
-```
-python main.py join <host_ip>
-```
-
-The default port is 5555. To use another one, add it at the end:
-
-```
-python main.py host 6000
-python main.py join <host_ip> 6000
+```python
+RELAY_HOST = "your-server-address"
+RELAY_PORT = 5555
 ```
 
-When you try to connect, start the host first and wait for the "Player 2 connected" message before the other player joins. If the connection fails, check the IP address, make sure both of you use the same port, and check that your firewall allows Python.
+Commit that change, and everyone who clones the project will connect to your server automatically.
+
+To try it before deploying, run the server on your own computer and expose it with a tunnel (for example `ngrok tcp 5555`). Each player then starts the game with the tunnel's address:
+
+```
+XOARENA_SERVER=0.tcp.ngrok.io XOARENA_PORT=12345 python main_pygame.py
+```
+
+On Windows PowerShell: `$env:XOARENA_SERVER="0.tcp.ngrok.io"; $env:XOARENA_PORT="12345"; python main_pygame.py`
+
+If you leave the defaults, the game looks for the server on `localhost`, which works for two windows on the same computer.
 
 ## Project structure
 
 | File | What it does |
 | --- | --- |
-| `game.py` | Game rules: board, turns, move validation, win and draw checks |
-| `network.py` | Sockets: host, join, send and receive messages |
-| `main.py` | tkinter window that connects the game and the network |
+| `game.py` | Game rules: board, turns, game modes, move validation, win and draw checks |
+| `network.py` | Sockets: connecting through the relay (or directly), send and receive messages |
+| `server.py` | The relay server that pairs players by room code |
+| `main_pygame.py` | The game window (pygame) that connects the rules and the network |
+| `main.py` | Older tkinter version, connects directly by IP: `python main.py host` / `python main.py join <ip>` |
+| `assets/` | Pixel-art images for the buttons (`btn_host.png`, `join.png`) |
 
 ## Messages between players
 
-Plain text, one per line: `MOVE <1-9>`, `RESTART`, and `QUIT` (sent automatically when the other player disconnects).
+Plain text, one per line: `MODE <classic|dontwin|infinite>`, `MOVE <1-9>`, `RESTART`, and `QUIT` (added automatically when the other player disconnects). The relay server only passes these along. The game rules run on each player's computer.
 
 ## Team
 

@@ -80,12 +80,29 @@ def draw_mark(surface, mark, center, size, alpha=255, scale=1.0):
     surface.blit(tmp, tmp.get_rect(center=center))
 
 
+def load_pixel_art(name, scale):
+    """Load a 1x pixel-art PNG from assets/ and enlarge it by a whole number,
+    with hard edges (no smoothing). Returns None if the file isn't there."""
+    path = os.path.join(ASSETS, name)
+    if not os.path.exists(path):
+        return None
+    img = pygame.image.load(path).convert_alpha()
+    return pygame.transform.scale(img, (img.get_width() * scale, img.get_height() * scale))
+
+
 class Button:
-    def __init__(self, rect, label, sub=None):
+    def __init__(self, rect, label, sub=None, art=None, art_scale=7):
         self.rect = pygame.Rect(rect)
         self.label = label
         self.sub = sub
         self.hover = 0.0          # 0..1, eased toward the target each frame
+        # optional pixel-art picture; if the file is missing we draw the plain button
+        self.img = load_pixel_art(art, art_scale) if art else None
+        if self.img:
+            self.rect = self.img.get_rect(center=self.rect.center)
+            self.img_lit = self.img.copy()            # brighter copy for hover
+            self.img_lit.fill((40, 40, 40, 0), special_flags=pygame.BLEND_RGB_ADD)
+            self.lift = art_scale // 2                # moves up a bit on hover
 
     def update(self, mouse):
         target = 1.0 if self.rect.collidepoint(mouse) else 0.0
@@ -96,6 +113,14 @@ class Button:
                 and self.rect.collidepoint(event.pos))
 
     def draw(self, surface, fonts):
+        if self.img:
+            pos = self.rect.move(0, -self.lift if self.hover > 0.5 else 0)
+            surface.blit(self.img, pos)
+            if self.hover > 0.05:
+                lit = self.img_lit.copy()
+                lit.set_alpha(int(255 * self.hover))
+                surface.blit(lit, pos)
+            return
         grow = int(6 * self.hover)
         r = self.rect.inflate(grow * 2, grow)
         color = tuple(int(lerp(PANEL[i], PANEL_HOVER[i], self.hover)) for i in range(3))
@@ -125,7 +150,7 @@ class TextInput:
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.active = self.rect.collidepoint(event.pos)
         elif self.active and event.type == pygame.TEXTINPUT:
-            for ch in event.text:
+            for ch in event.text.upper():
                 if (self.allowed is None or ch in self.allowed) and len(self.text) < self.max_len:
                     self.text += ch
         elif self.active and event.type == pygame.KEYDOWN:
@@ -151,7 +176,7 @@ class TextInput:
 class App:
     def __init__(self):
         pygame.init()
-        pygame.display.set_caption("Tic Tac Toe")
+        pygame.display.set_caption("X O ARENA")
         self.screen = pygame.display.set_mode((W, H))
         self.clock = pygame.time.Clock()
         self.fonts = {
@@ -175,6 +200,9 @@ class App:
         } for _ in range(14)]
 
         self.connect_q = queue.Queue()
+        self.attempt = 0              # counts connection tries, to ignore old ones
+        self.pending_sock = None      # socket still connecting to the relay (so Cancel can close it)
+        self.room_code = None         # code the host shows to the other player
         self.net = None
         self.me = None
         self.game = None
@@ -183,12 +211,11 @@ class App:
         self.state = None
         self.set_state('start')
 
-        self.port_input = TextInput((210, 250, 180, 48), str(network.DEFAULT_PORT),
-                                    "port", allowed="0123456789", max_len=5)
-        self.ip_input = TextInput((150, 470, 300, 48), "", "host's IP address",
-                                  allowed="0123456789.abcdefghijklmnopqrstuvwxyz-")
-        self.host_btn = Button((150, 320, 300, 60), "Host a game")
-        self.join_btn = Button((150, 540, 300, 60), "Join a game")
+        # room code typed by the player who joins (letters only, always upper case)
+        self.code_input = TextInput((150, 470, 300, 48), "", "ROOM CODE",
+                                    allowed="ABCDEFGHIJKLMNOPQRSTUVWXYZ", max_len=network.CODE_LEN)
+        self.host_btn = Button((150, 330, 300, 60), "Host a game", art="btn_host.png")
+        self.join_btn = Button((150, 548, 300, 60), "Join a game", art="join.png")
         self.cancel_btn = Button((200, 600, 200, 50), "Cancel")
         self.mode_btns = [Button((100, 230 + i * 120, 400, 95), name, MODE_HINTS[key])
                           for i, (key, name) in enumerate(MODES.items())]
@@ -214,70 +241,84 @@ class App:
         return time.time() - self.state_t0
 
     def reset_to_start(self):
+        self.attempt += 1                  # any connection still being made is now stale
+        self.close_pending()
         if self.net:
             self.net.close()
         self.net = None
         self.game = None
         self.me = None
+        self.room_code = None
         self.set_state('start')
 
-    # ----- connecting (threads, so the window never freezes) -----
+    def close_pending(self):
+        if self.pending_sock:
+            try:
+                self.pending_sock.close()  # makes a waiting thread stop at once
+            except OSError:
+                pass
+            self.pending_sock = None
+
+    # ----- connecting through the relay (threads, so the window never freezes) -----
 
     def connect_async(self, fn, *args):
+        self.attempt += 1
+        mine = self.attempt
+
         def work():
             try:
-                self.connect_q.put(('ok', fn(*args)))
+                self.connect_q.put((mine, 'ok', fn(*args)))
             except OSError as e:
-                self.connect_q.put(('err', e))
+                self.connect_q.put((mine, 'err', e))
         threading.Thread(target=work, daemon=True).start()
 
+    def relay_progress(self, kind, value):
+        """Called from the connecting thread."""
+        if kind == 'socket':
+            self.pending_sock = value
+        elif kind == 'room':
+            self.room_code = value
+
     def begin_host(self):
-        port = self.parse_port()
-        if port is None:
-            return
         self.error = ""
         self.me = 'X'
+        self.room_code = None
         self.set_state('hosting')
-        self.connect_async(network.host, port)
+        self.connect_async(network.host_relay, self.relay_progress)
 
     def begin_join(self):
-        port = self.parse_port()
-        ip = self.ip_input.text.strip()
-        if port is None:
-            return
-        if not ip:
-            self.error = "Enter the host's IP address."
+        code = self.code_input.text.strip()
+        if len(code) != network.CODE_LEN:
+            self.error = "Type the {}-letter room code.".format(network.CODE_LEN)
             return
         self.error = ""
         self.me = 'O'
         self.set_state('joining')
-        self.connect_async(network.join, ip, port)
-
-    def parse_port(self):
-        try:
-            port = int(self.port_input.text)
-            if 1 <= port <= 65535:
-                return port
-        except ValueError:
-            pass
-        self.error = "Port must be a number from 1 to 65535."
-        return None
+        self.connect_async(network.join_relay, code)
 
     def check_connect(self):
         try:
-            status, value = self.connect_q.get_nowait()
+            mine, status, value = self.connect_q.get_nowait()
         except queue.Empty:
             return
-        if self.state not in ('hosting', 'joining'):
-            if status == 'ok':          # user cancelled while it was connecting
+        if mine != self.attempt or self.state not in ('hosting', 'joining'):
+            if status == 'ok':          # cancelled while it was connecting
                 value.close()
             return
+        self.pending_sock = None
         if status == 'err':
-            self.error = "Could not connect: {}".format(value)
+            self.error = self.friendly_error(value)
+            self.room_code = None
             self.set_state('start')
             return
         self.net = value
         self.set_state('mode' if self.me == 'X' else 'waiting_mode')
+
+    @staticmethod
+    def friendly_error(e):
+        if isinstance(e, (ConnectionRefusedError, TimeoutError)) or 'timed out' in str(e):
+            return "Can't reach the game server ({}:{}).".format(network.RELAY_HOST, network.RELAY_PORT)
+        return "Could not connect: {}".format(e)
 
     # ----- game -----
 
@@ -359,14 +400,13 @@ class App:
     def handle_event(self, event):
         mouse = pygame.mouse.get_pos()
         if self.state == 'start':
-            self.port_input.handle(event)
-            self.ip_input.handle(event)
+            self.code_input.handle(event)
             if self.host_btn.clicked(event):
                 self.begin_host()
             elif self.join_btn.clicked(event):
                 self.begin_join()
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
-                if self.ip_input.active:
+                if self.code_input.active:
                     self.begin_join()
         elif self.state in ('hosting', 'joining'):
             if self.cancel_btn.clicked(event):
@@ -414,7 +454,7 @@ class App:
         if self.logo:
             self.screen.blit(self.logo, self.logo.get_rect(center=(W // 2, y)))
         else:
-            t = self.fonts['title'].render("Tic Tac Toe", True, TEXT)
+            t = self.fonts['title'].render("X O ARENA", True, TEXT)
             self.screen.blit(t, t.get_rect(center=(W // 2, y)))
             # colored X and O under the title
             draw_mark(self.screen, 'X', (W // 2 - 40, y + 55), 28)
@@ -432,12 +472,11 @@ class App:
         p = ease_out_cubic(min(1.0, max(0.0, (self.age() - 0.3) / 0.6)))
         # everything below the title fades in
         layer = pygame.Surface((W, H), pygame.SRCALPHA)
-        t = self.fonts['text'].render("Port", True, MUTED)
-        layer.blit(t, (150, 262))
-        self.port_input.draw(layer, self.fonts)
         self.host_btn.draw(layer, self.fonts)
         pygame.draw.line(layer, (70, 75, 105), (150, 425), (450, 425), 1)
-        self.ip_input.draw(layer, self.fonts)
+        t = self.fonts['small'].render("or join a friend's game", True, MUTED)
+        layer.blit(t, t.get_rect(center=(W // 2, 448)))
+        self.code_input.draw(layer, self.fonts)
         self.join_btn.draw(layer, self.fonts)
         layer.set_alpha(int(255 * p))
         self.screen.blit(layer, (0, 0))
@@ -541,12 +580,13 @@ class App:
         if self.state == 'start':
             self.draw_start()
         elif self.state == 'hosting':
-            self.draw_waiting("Waiting for Player 2", [
-                "Tell them to join with",
-                "IP  {}".format(network.get_local_ip()),
-                "Port  {}".format(self.port_input.text)])
+            if self.room_code:
+                self.draw_waiting("Waiting for Player 2", ["Tell your friend this room code:"])
+                self.center_text(self.room_code, 412, 'title', GOOD)
+            else:
+                self.draw_waiting("Connecting to the server", [])
         elif self.state == 'joining':
-            self.draw_waiting("Connecting", ["to {}".format(self.ip_input.text)])
+            self.draw_waiting("Joining room " + self.code_input.text, [])
         elif self.state == 'mode':
             self.draw_mode()
         elif self.state == 'waiting_mode':
