@@ -9,6 +9,7 @@ Optional art from Figma: drop PNGs in an assets/ folder next to this file
 Everything still works (and animates) without them.
 """
 
+import functools
 import math
 import os
 import queue
@@ -36,6 +37,18 @@ GOOD = (120, 224, 143)
 BAD = (255, 107, 107)
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+
+# Retro pixel font (Press Start 2P, free under the SIL Open Font License), kept in assets/
+# so every player sees the same font. Sizes of 8, 16, 24, 32, 40 look sharpest.
+FONT_FILE = os.path.join(ASSETS, "PressStart2P-Regular.ttf")
+SIZES = {'title': 40, 'big': 24, 'btn': 16, 'input': 16, 'text': 16, 'small': 10}
+
+
+@functools.lru_cache(maxsize=None)
+def load_font(size):
+    if os.path.exists(FONT_FILE):
+        return pygame.font.Font(FONT_FILE, size)
+    return pygame.font.SysFont("helvetica,arial", int(size * 1.4), bold=True)   # fallback
 
 MODE_HINTS = {
     'classic': "Three in a row wins",
@@ -179,14 +192,7 @@ class App:
         pygame.display.set_caption("X O ARENA")
         self.screen = pygame.display.set_mode((W, H))
         self.clock = pygame.time.Clock()
-        self.fonts = {
-            'title': pygame.font.SysFont("PressStart2P", 60, bold=True),
-            'big': pygame.font.SysFont("helvetica,arial", 34, bold=True),
-            'btn': pygame.font.SysFont("helvetica,arial", 26, bold=True),
-            'input': pygame.font.SysFont("helvetica,arial", 24),
-            'text': pygame.font.SysFont("helvetica,arial", 22),
-            'small': pygame.font.SysFont("helvetica,arial", 17),
-        }
+        self.fonts = {name: load_font(size) for name, size in SIZES.items()}
         self.background = self.load_image("background.png", (W, H))
         self.logo = self.load_image("logo.png", None)
 
@@ -461,7 +467,12 @@ class App:
             draw_mark(self.screen, 'O', (W // 2 + 40, y + 55), 28)
 
     def center_text(self, text, y, font='text', color=TEXT):
-        t = self.fonts[font].render(text, True, color)
+        size = SIZES[font]
+        f = load_font(size)
+        while f.size(text)[0] > W - 40 and size > 8:     # long text: shrink until it fits
+            size -= 2
+            f = load_font(size)
+        t = f.render(text, True, color)
         self.screen.blit(t, t.get_rect(center=(W // 2, y)))
 
     def dots(self):
@@ -492,7 +503,7 @@ class App:
         a = time.time() * 2
         for i, m in enumerate('XO'):
             ang = a + i * math.pi
-            draw_mark(self.screen, m, (W // 2 + math.cos(ang) * 45, 490 + math.sin(ang) * 45), 26)
+            draw_mark(self.screen, m, (W // 2 + math.cos(ang) * 45, 515 + math.sin(ang) * 45), 26)
         self.cancel_btn.draw(self.screen, self.fonts)
 
     def draw_mode(self):

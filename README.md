@@ -69,7 +69,7 @@ If you leave the defaults, the game looks for the server on `localhost`, which w
 | `server.py` | The relay server that pairs players by room code |
 | `main_pygame.py` | The game window (pygame) that connects the rules and the network |
 | `main.py` | Older tkinter version, connects directly by IP: `python main.py host` / `python main.py join <ip>` |
-| `assets/` | Pixel-art images for the buttons (`btn_host.png`, `join.png`) |
+| `assets/` | Pixel-art images for the buttons (`btn_host.png`, `join.png`) and the game font |
 
 ## Messages between players
 
@@ -78,3 +78,7 @@ Plain text, one per line: `MODE <classic|dontwin|infinite>`, `MOVE <1-9>`, `REST
 ## Team
 
 Built for Datacomm at UPR Bayamón by Carlos Aviles Figueroa and Pamela Ramos Rosario.
+
+## Credits
+
+Game font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38, used under the SIL Open Font License.
