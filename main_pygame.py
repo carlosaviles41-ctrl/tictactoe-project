@@ -180,7 +180,7 @@ class App:
         self.screen = pygame.display.set_mode((W, H))
         self.clock = pygame.time.Clock()
         self.fonts = {
-            'title': pygame.font.SysFont("helvetica,arial", 64, bold=True),
+            'title': pygame.font.SysFont("PressStart2P", 60, bold=True),
             'big': pygame.font.SysFont("helvetica,arial", 34, bold=True),
             'btn': pygame.font.SysFont("helvetica,arial", 26, bold=True),
             'input': pygame.font.SysFont("helvetica,arial", 24),
