@@ -56,6 +56,10 @@ MODE_HINTS = {
     'infinite': "3 marks each, your oldest vanishes",
 }
 
+# dark box drawn behind text and controls so they stay readable over the background art.
+# 45% transparent = 55% opaque = 140 out of 255. Change this number to make the boxes lighter or darker.
+PANEL_ALPHA = int(255 * 0.55)
+
 BOARD = pygame.Rect(60, 140, 480, 480)
 CELL = BOARD.width // 3
 
@@ -101,6 +105,14 @@ def load_pixel_art(name, scale):
         return None
     img = pygame.image.load(path).convert_alpha()
     return pygame.transform.scale(img, (img.get_width() * scale, img.get_height() * scale))
+
+
+def draw_panel(surface, rect, alpha=PANEL_ALPHA):
+    rect = pygame.Rect(rect)
+    box = pygame.Surface(rect.size, pygame.SRCALPHA)
+    pygame.draw.rect(box, (10, 12, 22, alpha), box.get_rect(), border_radius=18)
+    pygame.draw.rect(box, (120, 126, 160, min(255, alpha + 40)), box.get_rect(), width=2, border_radius=18)
+    surface.blit(box, rect.topleft)
 
 
 class Button:
@@ -235,7 +247,11 @@ class App:
         if not os.path.exists(path):
             return None
         img = pygame.image.load(path).convert_alpha()
-        return pygame.transform.smoothscale(img, size) if size else img
+        if not size:
+            return img
+        if size[0] % img.get_width() == 0 and size[1] % img.get_height() == 0:
+            return pygame.transform.scale(img, size)          # whole-number zoom: keep pixels sharp
+        return pygame.transform.smoothscale(img, size)
 
     # ----- state -----
 
@@ -441,8 +457,8 @@ class App:
     def draw_background(self):
         if self.background:
             self.screen.blit(self.background, (0, 0))
-        else:
-            self.screen.fill(BG)
+            return
+        self.screen.fill(BG)
         dt = 1 / FPS
         t = time.time()
         for f in self.floaters:
@@ -479,10 +495,12 @@ class App:
         return "." * (int(time.time() * 2) % 4)
 
     def draw_start(self):
+        draw_panel(self.screen, (90, 62, 420, 150))
         self.draw_title()
         p = ease_out_cubic(min(1.0, max(0.0, (self.age() - 0.3) / 0.6)))
         # everything below the title fades in
         layer = pygame.Surface((W, H), pygame.SRCALPHA)
+        draw_panel(layer, (130, 296, 340, 370))
         self.host_btn.draw(layer, self.fonts)
         pygame.draw.line(layer, (70, 75, 105), (150, 425), (450, 425), 1)
         t = self.fonts['small'].render("or join a friend's game", True, MUTED)
@@ -492,9 +510,11 @@ class App:
         layer.set_alpha(int(255 * p))
         self.screen.blit(layer, (0, 0))
         if self.error:
-            self.center_text(self.error, 640, 'small', BAD)
+            self.center_text(self.error, 650, 'small', BAD)
 
     def draw_waiting(self, title, lines):
+        draw_panel(self.screen, (90, 62, 420, 150))
+        draw_panel(self.screen, (15, 250, 570, 420))
         self.draw_title()
         self.center_text(title + self.dots(), 300, 'big')
         for i, line in enumerate(lines):
@@ -507,6 +527,7 @@ class App:
         self.cancel_btn.draw(self.screen, self.fonts)
 
     def draw_mode(self):
+        draw_panel(self.screen, (60, 100, 480, 520))
         self.center_text("Pick a game mode", 150, 'big')
         for i, btn in enumerate(self.mode_btns):
             # buttons slide in one after another
@@ -520,6 +541,8 @@ class App:
     def draw_board(self):
         g = self.game
         now = time.time()
+        draw_panel(self.screen, (100, 24, 400, 92))             # status text
+        draw_panel(self.screen, BOARD.inflate(30, 30))          # the board
 
         # status line
         if self.disconnected:
@@ -535,8 +558,8 @@ class App:
             msg, color = "Your turn", GOOD
         else:
             msg, color = "Opponent's turn", MUTED
-        self.center_text(msg, 70, 'big', color)
-        self.center_text("{}  -  you are {}".format(MODES[g.mode], self.me), 108, 'small', MUTED)
+        self.center_text(msg, 64, "big", color)
+        self.center_text("{}  -  you are {}".format(MODES[g.mode], self.me), 98, "small", MUTED)
 
         # grid lines
         for i in (1, 2):
