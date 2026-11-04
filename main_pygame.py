@@ -20,6 +20,7 @@ import time
 import pygame
 
 import network
+import background_fx
 from game import Game, MODES, WINS
 
 W, H = 600, 720
@@ -206,6 +207,9 @@ class App:
         self.clock = pygame.time.Clock()
         self.fonts = {name: load_font(size) for name, size in SIZES.items()}
         self.background = self.load_image("background.png", (W, H))
+        self.fx = None
+        if self.background and background_fx.ANIMATE_BACKGROUND:
+            self.fx = background_fx.BackgroundFX(os.path.join(ASSETS, "background.png"), (W, H))
         self.logo = self.load_image("logo.png", None)
 
         # floating X's and O's behind everything
@@ -455,6 +459,9 @@ class App:
     # ----- drawing -----
 
     def draw_background(self):
+        if self.fx:
+            self.fx.draw(self.screen, time.time())
+            return
         if self.background:
             self.screen.blit(self.background, (0, 0))
             return
