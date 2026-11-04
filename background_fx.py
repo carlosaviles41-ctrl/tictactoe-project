@@ -13,7 +13,7 @@ import random
 
 import pygame
 
-ANIMATE_BACKGROUND = True      # set to False to show the plain still picture
+ANIMATE_BACKGROUND = True     # set to False to show the plain still picture
 
 SUN = (77, 38)                 # centre of the sun, in art pixels
 TORCHES = [(66, 93), (84, 93)]  # where the two torch flames are
