@@ -18,8 +18,7 @@ DEFAULT_PORT = 5555
 # and commit it, so everybody who clones the project connects to it automatically.
 # For testing you can override it without editing code:
 #   XOARENA_SERVER=my.server.com XOARENA_PORT=5555 python main_pygame.py
-#RELAY_HOST = os.environ.get("XOARENA_SERVER", "localhost")
-RELAY_HOST = os.environ.get("XOARENA_SERVER", "192.168.0.183")
+RELAY_HOST = os.environ.get("XOARENA_SERVER", "localhost")
 RELAY_PORT = int(os.environ.get("XOARENA_PORT", DEFAULT_PORT))
 
 CODE_LEN = 4           # letters in a room code (server.py must use the same)
