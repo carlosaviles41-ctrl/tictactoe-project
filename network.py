@@ -79,7 +79,8 @@ def get_local_ip():
     """Best guess at this computer's LAN address, to show the host so they can share it."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(('10.255.255.255', 1))
+        """s.connect(('10.255.255.255', 1))"""
+        s.connect(('192.168.0.183', 1))
         return s.getsockname()[0]
     except OSError:
         return '127.0.0.1'
