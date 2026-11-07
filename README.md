@@ -22,7 +22,8 @@ The host picks the mode, and the other player gets it automatically.
 1. Run the game (both players):
 
    ```
-   python main_pygame.py
+   | On Mac | 
+   python3 main_pygame.py
    ```
 
 2. Player 1 clicks **HOST**. A room code like `XXSL` appears. Send it to your friend (you play X).
@@ -38,7 +39,7 @@ Both players connect out to a small relay server (`server.py`), which pairs them
 The server has to run on a computer that's reachable from the internet, such as a cheap cloud server or a hosting service that supports TCP.
 
 ```
-python server.py        # listens on port 5555 (or the PORT environment variable)
+python3 server.py        # listens on port 5555 (or the PORT environment variable)
 ```
 
 Then put its address in `network.py`:
