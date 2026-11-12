@@ -57,6 +57,8 @@ MODE_HINTS = {
     'infinite': "3 marks each, your oldest vanishes",
 }
 
+SWORDS_SCALE = 3     # whole numbers only (2, 3 or 4) so the pixels stay sharp
+
 # dark box drawn behind text and controls so they stay readable over the background art.
 # 45% transparent = 55% opaque = 140 out of 255. Change this number to make the boxes lighter or darker.
 PANEL_ALPHA = int(255 * 0.55)
@@ -210,6 +212,8 @@ class App:
         # gladiator mascot: 4x matches the background's art-pixel size; the right one is mirrored
         self.gladiator = load_pixel_art("gladiator.png", 4)
         self.gladiator_flip = pygame.transform.flip(self.gladiator, True, False) if self.gladiator else None
+        # crossed swords between the X and the O under the title
+        self.swords = load_pixel_art("swords.png", SWORDS_SCALE)
         self.fx = None
         if self.background and background_fx.ANIMATE_BACKGROUND:
             self.fx = background_fx.BackgroundFX(os.path.join(ASSETS, "background.png"), (W, H))
@@ -489,8 +493,12 @@ class App:
             t = self.fonts['title'].render("X O ARENA", True, TEXT)
             self.screen.blit(t, t.get_rect(center=(W // 2, y)))
             # colored X and O under the title
-            draw_mark(self.screen, 'X', (W // 2 - 40, y + 55), 28)
-            draw_mark(self.screen, 'O', (W // 2 + 40, y + 55), 28)
+            gap = 70 if self.swords else 40
+            draw_mark(self.screen, 'X', (W // 2 - gap, y + 55), 28)
+            draw_mark(self.screen, 'O', (W // 2 + gap, y + 55), 28)
+            if self.swords:
+                bob = SWORDS_SCALE * (int(time.time() * 2) % 2)     # bobs one art pixel, like the gladiators
+                self.screen.blit(self.swords, self.swords.get_rect(center=(W // 2, y + 55 - bob // 2)))
 
     def center_text(self, text, y, font='text', color=TEXT):
         size = SIZES[font]
