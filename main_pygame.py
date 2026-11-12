@@ -57,6 +57,10 @@ MODE_HINTS = {
     'infinite': "3 marks each, your oldest vanishes",
 }
 
+# the road from the coliseum door down toward the player (screen pixels, where his feet go)
+WALK_PATH = [(300, 410), (262, 440), (268, 472), (296, 520), (332, 568), (352, 616), (348, 650), (330, 690)]
+WALK_SPEED = 45      # pixels per second
+WALK_PAUSE = 1.2     # seconds he stands still at each end of the road
 SWORDS_SCALE = 3     # whole numbers only (2, 3 or 4) so the pixels stay sharp
 
 # dark box drawn behind text and controls so they stay readable over the background art.
@@ -212,6 +216,11 @@ class App:
         # gladiator mascot: 4x matches the background's art-pixel size; the right one is mirrored
         self.gladiator = load_pixel_art("gladiator.png", 4)
         self.gladiator_flip = pygame.transform.flip(self.gladiator, True, False) if self.gladiator else None
+        self.walker_imgs = {k: load_pixel_art("gladiator.png", k) for k in (1, 2)}      # bigger as he comes closer
+        self.walk_t0 = time.time()
+        self.gladiator_far = load_pixel_art("gladiator.png", 2)      # half size reads as "further away"
+        self.gladiator_far_flip = (pygame.transform.flip(self.gladiator_far, True, False)
+                                   if self.gladiator_far else None)
         # crossed swords between the X and the O under the title
         self.swords = load_pixel_art("swords.png", SWORDS_SCALE)
         self.fx = None
@@ -527,22 +536,64 @@ class App:
         self.join_btn.draw(layer, self.fonts)
         layer.set_alpha(int(255 * p))
         self.screen.blit(layer, (0, 0))
+        self.draw_walker(self.screen, p)
         self.draw_gladiators(p)
         if self.error:                       # wrapped to fit inside the box, between the gladiators
             import textwrap
             for i, line in enumerate(textwrap.wrap(self.error, 30)[:3]):
                 self.center_text(line, 630 + i * 15, 'small', BAD)
 
+    def draw_walker(self, surf, fade=1.0):
+        """A gladiator walks down the road from the coliseum and back up, getting bigger as he nears."""
+        if not self.walker_imgs.get(1):
+            return
+        pts = WALK_PATH
+        seg = [((pts[i + 1][0] - pts[i][0]) ** 2 + (pts[i + 1][1] - pts[i][1]) ** 2) ** 0.5
+               for i in range(len(pts) - 1)]
+        total = sum(seg)
+        leg_time = total / WALK_SPEED
+        t = time.time() - self.walk_t0
+        half = leg_time + WALK_PAUSE
+        u = t % (2 * half)
+        going_down = u < half
+        leg = u if going_down else u - half
+        moving = leg < leg_time
+        d = min(leg, leg_time) * WALK_SPEED
+        if not going_down:
+            d = total - d
+        x, y = pts[-1]
+        for i, length in enumerate(seg):                  # find where along the road he is
+            if d <= length:
+                f = d / length if length else 0
+                x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f
+                y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f
+                break
+            d -= length
+        scale = 1 if y < 480 else 2                       # far = small, near = bigger
+        img = self.walker_imgs[scale]
+        step = int(t * 4) % 2 if moving else 0            # little hop with each step
+        img.set_alpha(int(255 * fade))
+        surf.blit(img, img.get_rect(midbottom=(int(x), int(y) - step * scale)))
+
     def draw_gladiators(self, fade=1.0):
-        """Two gladiators stand on either side of the menu and bob in place (one art pixel = 4 px)."""
+        """Gladiators bob in place (one art pixel up and down). Big ones stand in front,
+        small ones are further away."""
         if not self.gladiator:
             return
         t = time.time()
-        gh = self.gladiator.get_height()
-        for img, x, phase in ((self.gladiator, 18, 0.0), (self.gladiator_flip, W - 18 - self.gladiator.get_width(), 0.35)):
-            bob = 4 * (int((t + phase) * 2) % 2)          # up/down one art pixel twice a second
+        gw, gh = self.gladiator.get_size()
+        fw, fh = self.gladiator_far.get_size()
+        # (picture, x, y of the feet-line top-left, bob size in px, phase in seconds)
+        spots = [
+            (self.gladiator,          18,              H - gh - 14, 4, 0.00),   # front left
+            (self.gladiator_flip,     W - 18 - gw,     H - gh - 14, 4, 0.35),   # front right
+            (self.gladiator_far,      28,              548,         2, 0.15),   # back left
+            (self.gladiator_far_flip, W - 28 - fw,     548,         2, 0.60),   # back right
+        ]
+        for img, x, y, amp, phase in spots:
+            bob = amp * (int((t + phase) * 2) % 2)
             img.set_alpha(int(255 * fade))
-            self.screen.blit(img, (x, H - gh - 14 - bob))
+            self.screen.blit(img, (x, y - bob))
 
     def draw_waiting(self, title, lines):
         draw_panel(self.screen, (90, 62, 420, 150))
