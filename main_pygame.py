@@ -535,8 +535,8 @@ class App:
         self.code_input.draw(layer, self.fonts)
         self.join_btn.draw(layer, self.fonts)
         layer.set_alpha(int(255 * p))
+        self.draw_walker(self.screen, p)        # behind the translucent box, so it dims him
         self.screen.blit(layer, (0, 0))
-        self.draw_walker(self.screen, p)
         self.draw_gladiators(p)
         if self.error:                       # wrapped to fit inside the box, between the gladiators
             import textwrap
