@@ -207,6 +207,9 @@ class App:
         self.clock = pygame.time.Clock()
         self.fonts = {name: load_font(size) for name, size in SIZES.items()}
         self.background = self.load_image("background.png", (W, H))
+        # gladiator mascot: 4x matches the background's art-pixel size; the right one is mirrored
+        self.gladiator = load_pixel_art("gladiator.png", 4)
+        self.gladiator_flip = pygame.transform.flip(self.gladiator, True, False) if self.gladiator else None
         self.fx = None
         if self.background and background_fx.ANIMATE_BACKGROUND:
             self.fx = background_fx.BackgroundFX(os.path.join(ASSETS, "background.png"), (W, H))
@@ -516,8 +519,22 @@ class App:
         self.join_btn.draw(layer, self.fonts)
         layer.set_alpha(int(255 * p))
         self.screen.blit(layer, (0, 0))
-        if self.error:
-            self.center_text(self.error, 650, 'small', BAD)
+        self.draw_gladiators(p)
+        if self.error:                       # wrapped to fit inside the box, between the gladiators
+            import textwrap
+            for i, line in enumerate(textwrap.wrap(self.error, 30)[:3]):
+                self.center_text(line, 630 + i * 15, 'small', BAD)
+
+    def draw_gladiators(self, fade=1.0):
+        """Two gladiators stand on either side of the menu and bob in place (one art pixel = 4 px)."""
+        if not self.gladiator:
+            return
+        t = time.time()
+        gh = self.gladiator.get_height()
+        for img, x, phase in ((self.gladiator, 18, 0.0), (self.gladiator_flip, W - 18 - self.gladiator.get_width(), 0.35)):
+            bob = 4 * (int((t + phase) * 2) % 2)          # up/down one art pixel twice a second
+            img.set_alpha(int(255 * fade))
+            self.screen.blit(img, (x, H - gh - 14 - bob))
 
     def draw_waiting(self, title, lines):
         draw_panel(self.screen, (90, 62, 420, 150))
