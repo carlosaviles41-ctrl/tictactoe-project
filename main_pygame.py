@@ -86,40 +86,47 @@ def ease_out_back(t):
     return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
 
 
-_sword_base = None      # swords.png at 1x, loaded the first time an X is drawn
-_sword_cache = {}       # width in px -> scaled copy
+_mark_base = {}         # file name -> picture at 1x (False if the file is missing)
+_mark_cache = {}        # (file name, width in px) -> scaled copy
+MARK_FILES = {'X': 'swords.png', 'O': 'o.png'}      # your drawings; the game draws its own if a file is missing
 
 
-def sword_surface(width):
-    """Your crossed-swords art, enlarged with hard pixel edges. None if assets/swords.png is missing."""
-    global _sword_base
-    if _sword_base is None:
-        path = os.path.join(ASSETS, "swords.png")
-        _sword_base = pygame.image.load(path).convert_alpha() if os.path.exists(path) else False
-    if not _sword_base:
+def mark_surface(mark, width):
+    """Your X (crossed swords) or O art, enlarged with hard pixel edges. None if the file is missing."""
+    name = MARK_FILES[mark]
+    if name not in _mark_base:
+        path = os.path.join(ASSETS, name)
+        _mark_base[name] = pygame.image.load(path).convert_alpha() if os.path.exists(path) else False
+    base = _mark_base[name]
+    if not base:
         return None
-    if width not in _sword_cache:
-        w, h = _sword_base.get_size()
-        _sword_cache[width] = pygame.transform.scale(_sword_base, (width, max(1, round(width * h / w))))
-    return _sword_cache[width]
+    if (name, width) not in _mark_cache:
+        w, h = base.get_size()
+        _mark_cache[(name, width)] = pygame.transform.scale(base, (width, max(1, round(width * h / w))))
+    return _mark_cache[(name, width)]
+
+
+def mark_art_width(mark):
+    """Width of the X or O drawing in art pixels (swords 25, O 23), or 0 if the file is missing."""
+    img = mark_surface(mark, 1000)
+    return 0 if img is None else {'X': 25, 'O': 23}[mark]
 
 
 def draw_mark(surface, mark, center, size, alpha=255, scale=1.0):
-    """Draw an X or an O so it can pop and fade. The X is your crossed-swords picture
-    (falls back to two lines if swords.png is missing); the O is a drawn circle."""
+    """Draw an X or an O so it can pop and fade. They are your pictures (swords.png and o.png);
+    if a file is missing the game draws two lines or a circle instead."""
     s = int(size * scale)
     if s < 4:
         return
-    if mark == 'X':
-        base_w = 25                                       # width of swords.png in art pixels
+    base_w = mark_art_width(mark)
+    if base_w:
         # at rest, use a whole-number zoom so the pixels stay perfectly square;
         # while popping in or fading out any size is fine
         width = base_w * max(1, round(s / base_w)) if scale == 1.0 else s
-        img = sword_surface(width)
-        if img:
-            img.set_alpha(max(0, min(255, int(alpha))))
-            surface.blit(img, img.get_rect(center=center))
-            return
+        img = mark_surface(mark, width)
+        img.set_alpha(max(0, min(255, int(alpha))))
+        surface.blit(img, img.get_rect(center=center))
+        return
     tmp = pygame.Surface((s + 40, s + 40), pygame.SRCALPHA)
     c = (tmp.get_width() // 2, tmp.get_height() // 2)
     r = s // 2
@@ -530,13 +537,18 @@ class App:
         else:
             t = self.fonts['title'].render("X O ARENA", True, TEXT)
             self.screen.blit(t, t.get_rect(center=(W // 2, y)))
-            # under the title: your crossed swords are the X, and the colored O sits beside them
-            if self.swords:
-                bob = SWORDS_SCALE * (int(time.time() * 2) % 2)     # bobs one art pixel, like the gladiators
-                self.screen.blit(self.swords, self.swords.get_rect(center=(W // 2 - 40, y + 55 - bob // 2)))
-            else:                                                   # no swords.png: fall back to the drawn X
-                draw_mark(self.screen, 'X', (W // 2 - 40, y + 55), 28)
-            draw_mark(self.screen, 'O', (W // 2 + 40, y + 55), 28)
+            # under the title: your crossed swords (X) and your O, same size, bobbing in turns
+            step = int(time.time() * 2) % 2                         # one art pixel up or down, like the gladiators
+            x_img = mark_surface('X', 25 * SWORDS_SCALE)
+            o_img = mark_surface('O', 23 * SWORDS_SCALE)
+            if x_img:
+                self.screen.blit(x_img, x_img.get_rect(center=(W // 2 - 48, y + 55 - SWORDS_SCALE * step // 2)))
+            else:
+                draw_mark(self.screen, 'X', (W // 2 - 48, y + 55), 28)
+            if o_img:
+                self.screen.blit(o_img, o_img.get_rect(center=(W // 2 + 48, y + 55 - SWORDS_SCALE * (1 - step) // 2)))
+            else:
+                draw_mark(self.screen, 'O', (W // 2 + 48, y + 55), 28)
 
     def center_text(self, text, y, font='text', color=TEXT):
         size = SIZES[font]
