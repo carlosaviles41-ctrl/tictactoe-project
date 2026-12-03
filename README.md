@@ -69,7 +69,6 @@ If you leave the defaults, the game looks for the server on `localhost`, which w
 | `network.py` | Sockets: connecting through the relay (or directly), send and receive messages |
 | `server.py` | The relay server that pairs players by room code |
 | `main_pygame.py` | The game window (pygame) that connects the rules and the network |
-| `main.py` | Older tkinter version, connects directly by IP: `python main.py host` / `python main.py join <ip>` |
 | `assets/` | Pixel-art images for the buttons (`btn_host.png`, `join.png`) and the game font |
 
 ## Messages between players
