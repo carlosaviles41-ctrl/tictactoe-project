@@ -1,7 +1,7 @@
 """Tic Tac Toe over sockets, pygame version. Just run:  python main_pygame.py
 
 Screens: start (host or join) -> mode picker (host) / waiting (joiner) -> board.
-Uses game.py for the rules and network.py for the sockets, same as main.py.
+Uses game.py for the rules and network.py for the sockets.
 
 Optional art from Figma: drop PNGs in an assets/ folder next to this file
   assets/background.png   full-window background (600x720)

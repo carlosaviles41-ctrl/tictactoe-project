@@ -2,7 +2,7 @@
 No GUI and no game rules in this file.
 
 Two ways to connect:
-  host() / join()              direct, same network or port forwarding (used by main.py)
+  host() / join()              direct, same network or port forwarding (not used by the pygame game)
   host_relay() / join_relay()  through the public relay server in server.py, with a
                                4-letter room code. Works from anywhere (used by main_pygame.py)
 """

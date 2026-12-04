@@ -15,15 +15,15 @@ The host picks the mode, and the other player gets it automatically.
 ## Requirements
 
 - Python 3
-- Pygame: `pip install pygame`
+- Pygame: `pip install pygame` (on Python 3.14 or newer, use `pip install pygame-ce` instead. It works the same)
 
 ## How to play
 
 1. Run the game (both players):
 
    ```
-   | On Mac | 
-   python3 main_pygame.py
+   python3 main_pygame.py     # Mac / Linux
+   py main_pygame.py          # Windows
    ```
 
 2. Player 1 clicks **HOST**. A room code like `XXSL` appears. Send it to your friend (you play X).
@@ -61,6 +61,27 @@ On Windows PowerShell: `$env:XOARENA_SERVER="0.tcp.ngrok.io"; $env:XOARENA_PORT=
 
 If you leave the defaults, the game looks for the server on `localhost`, which works for two windows on the same computer.
 
+### Playing from different networks with Tailscale
+
+To play from two different homes without a cloud server, use Tailscale:
+
+1. Everyone installs [Tailscale](https://tailscale.com/download) and joins the same tailnet (the host shares their computer or invites the other player).
+2. The host runs the relay on their own computer and leaves it running (the computer must stay on and awake):
+
+   ```
+   python3 server.py
+   ```
+
+3. The host finds their Tailscale address (it starts with `100.`) with `tailscale ip -4`.
+4. Every player starts the game pointing at that address:
+
+   ```
+   XOARENA_SERVER=100.x.y.z python3 main_pygame.py                 # Mac / Linux
+   $env:XOARENA_SERVER="100.x.y.z"; py main_pygame.py              # Windows PowerShell
+   ```
+
+5. One player clicks **HOST**, the other types the room code and clicks **JOIN**.
+
 ## Project structure
 
 | File | What it does |
@@ -69,7 +90,8 @@ If you leave the defaults, the game looks for the server on `localhost`, which w
 | `network.py` | Sockets: connecting through the relay (or directly), send and receive messages |
 | `server.py` | The relay server that pairs players by room code |
 | `main_pygame.py` | The game window (pygame) that connects the rules and the network |
-| `assets/` | Pixel-art images for the buttons (`btn_host.png`, `join.png`) and the game font |
+| `background_fx.py` | The animated coliseum background (stars, torches, fireflies, clouds, a bird) |
+| `assets/` | Hand-drawn pixel art (`background.png`, `gladiator.png`, `swords.png` for the X, `o.png` for the O, `btn_host.png`, `join.png`) and the game font |
 
 ## Messages between players
 

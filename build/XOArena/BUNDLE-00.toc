@@ -1,3 +1,0 @@
-([('XOArena',
-   '/Users/carlosaviles/Desktop/code/Datacomm/tictactoe-project/dist/XOArena',
-   'EXECUTABLE')],)
